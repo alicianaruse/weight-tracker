@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Weight Tracker</title>
+  <meta name="description" content="A private, offline-friendly weight tracker with trend and moving-average charts, goal line, weekly change, kg/lb and CSV import/export. Your data stays in your browser.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f766e'/%3E%3Cpath d='M6 21l6-6 5 4 9-10' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/style.css">
+  <script>
+    // Apply the saved theme before first paint to avoid a flash.
+    try { var t = JSON.parse(localStorage.getItem('wt.v1.settings') || '{}').theme; if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8"/><path d="M6 21l6-6 5 4 9-10" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <div>
+        <h1>Weight Tracker</h1>
+        <p class="tagline">Private by design. Your data stays in this browser.</p>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="segmented" role="group" aria-label="Units">
+        <button type="button" id="unit-kg" data-unit="kg" aria-pressed="true">kg</button>
+        <button type="button" id="unit-lb" data-unit="lb" aria-pressed="false">lb</button>
+      </div>
+      <button type="button" class="icon-btn" id="theme-btn" aria-label="Toggle dark mode" title="Toggle dark mode">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <div class="banner" id="demo-banner" hidden>
+      <div><strong>Demo mode.</strong> You're looking at clearly fictional sample data. Nothing here is saved.</div>
+      <button type="button" class="btn small" id="exit-demo">Start with my own data</button>
+    </div>
+
+    <section class="stats" id="stats" aria-label="Summary"></section>
+
+    <section class="card" aria-labelledby="trend-h">
+      <div class="card-head">
+        <div>
+          <h2 id="trend-h">Trend</h2>
+          <div class="legend" aria-hidden="true">
+            <span><i class="sw dot"></i>Daily weigh-in</span>
+            <span><i class="sw ma"></i><span id="ma-legend">7-day average</span></span>
+            <span><i class="sw goal"></i>Goal</span>
+          </div>
+        </div>
+        <div class="segmented" role="group" aria-label="Chart range" id="range">
+          <button type="button" data-range="30" aria-pressed="false">30D</button>
+          <button type="button" data-range="90" aria-pressed="true">90D</button>
+          <button type="button" data-range="365" aria-pressed="false">1Y</button>
+          <button type="button" data-range="all" aria-pressed="false">All</button>
+        </div>
+      </div>
+      <div class="chart" id="trend-chart"></div>
+    </section>
+
+    <section class="card" aria-labelledby="weekly-h">
+      <div class="card-head">
+        <div>
+          <h2 id="weekly-h">Weekly change</h2>
+          <p class="hint">Average of each week (Mon–Sun) compared with the week before.</p>
+        </div>
+      </div>
+      <div class="chart" id="weekly-chart"></div>
+    </section>
+
+    <div class="two-col">
+      <section class="card" aria-labelledby="log-h">
+        <h2 id="log-h"><span id="form-title">Log a weigh-in</span></h2>
+        <form id="entry-form" novalidate>
+          <div class="field-row">
+            <label>Date
+              <input type="date" id="f-date" required>
+            </label>
+            <label>Weight (<span class="unit-label">kg</span>)
+              <input type="number" id="f-weight" inputmode="decimal" step="0.1" min="0" placeholder="e.g. 70.5" required>
+            </label>
+          </div>
+          <label>Note <span class="optional">(optional)</span>
+            <input type="text" id="f-note" maxlength="280" placeholder="Anything worth remembering">
+          </label>
+          <p class="error" id="form-error" role="alert" hidden></p>
+          <div class="actions">
+            <button type="submit" class="btn primary" id="save-btn">Save entry</button>
+            <button type="button" class="btn" id="cancel-edit" hidden>Cancel edit</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="card" aria-labelledby="goal-h">
+        <h2 id="goal-h">Settings</h2>
+        <label>Goal weight (<span class="unit-label">kg</span>)
+          <input type="number" id="s-goal" inputmode="decimal" step="0.1" min="0" placeholder="Leave empty for no goal">
+        </label>
+        <label>Moving average window
+          <select id="s-window">
+            <option value="7">7 days</option>
+            <option value="14">14 days</option>
+            <option value="30">30 days</option>
+          </select>
+        </label>
+        <p class="hint" id="goal-hint"></p>
+      </section>
+    </div>
+
+    <section class="card" aria-labelledby="hist-h">
+      <div class="card-head">
+        <h2 id="hist-h">History <span class="count" id="hist-count"></span></h2>
+      </div>
+      <div class="table-wrap">
+        <table id="history">
+          <thead><tr><th>Date</th><th class="num">Weight</th><th class="num">Change</th><th>Note</th><th class="actions-col"><span class="sr-only">Actions</span></th></tr></thead>
+          <tbody id="history-body"></tbody>
+        </table>
+      </div>
+      <div class="actions wrap"><button type="button" class="btn small" id="history-more" hidden></button></div>
+      <p class="empty" id="history-empty" hidden>No entries yet. Add your first weigh-in above, or import a CSV below.</p>
+    </section>
+
+    <section class="card" aria-labelledby="data-h">
+      <h2 id="data-h">Your data</h2>
+      <p class="hint">Everything is stored in your browser's localStorage on this device. Clearing site data removes it, so export a CSV now and then as a backup.</p>
+      <div class="actions wrap">
+        <button type="button" class="btn" id="export-btn">Export CSV</button>
+        <label class="btn file-btn" id="import-label">Import CSV
+          <input type="file" id="import-file" accept=".csv,text/csv" hidden>
+        </label>
+        <button type="button" class="btn" id="demo-btn">View demo data</button>
+        <button type="button" class="btn danger" id="clear-btn">Delete all my data</button>
+      </div>
+      <p class="hint">CSV columns: <code>date,weight,unit,note</code>. Dates are <code>YYYY-MM-DD</code>. Importing merges with what you have; a row for an existing date replaces it.</p>
+
+      <details class="sync" id="sync">
+        <summary>Optional: Google Sheets sync</summary>
+        <p class="hint">Sync is off by default and the app works fully without it. To use it, deploy your own Apps Script (see <a href="sync/README.md">sync/README.md</a>), then paste the web app URL and your secret below. Both are saved only in this browser.</p>
+        <label>Web app URL
+          <input type="url" id="sync-url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" spellcheck="false">
+        </label>
+        <label>Secret
+          <input type="password" id="sync-token" placeholder="The SYNC_SECRET you set in Script Properties" autocomplete="off">
+        </label>
+        <div class="actions wrap">
+          <button type="button" class="btn" id="sync-push">Push to Sheet</button>
+          <button type="button" class="btn" id="sync-pull">Pull from Sheet</button>
+        </div>
+        <p class="hint" id="sync-status" role="status"></p>
+      </details>
+    </section>
+  </main>
+
+  <footer>
+    <p>Built by Alicia Naruse · <a href="https://github.com/alicianaruse/weight-tracker">Source on GitHub</a> · MIT licensed</p>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="js/core.js"></script>
+  <script src="js/charts.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
